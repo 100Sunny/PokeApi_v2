@@ -1,0 +1,9 @@
+Directory to store files needed during container image build process.
+
+If you need to provide a configuration file, this is the best place to add it.
+
+Just use:
+
+```
+COPY --chmod=PERM --chown=OWNER assets/FILENAME /destination/path
+```

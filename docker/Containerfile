@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1
+# One Dockerfile, one stage per node. compose.yaml selects the stage with
+# `build.target`, so there is no separate `midebian` image to build first.
+
+# ---------------------------------------------------------------------------
+# base: everything common to all nodes
+# ---------------------------------------------------------------------------
+FROM debian AS base
+
+RUN apt-get update && \
+    apt-get install -y \
+        nftables \
+        iproute2 \
+        net-tools \
+        tcpdump \
+        iputils-ping \
+        nano \
+        less \
+        openssh-server \
+        rsyslog \
+        curl \
+        ca-certificates \
+        sudo \
+        orphan-sysvinit-scripts \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+
+# ---------------------------------------------------------------------------
+# Copy common files like SSH configuration, sudoers, rsyslog config and create common users
+COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
+
+RUN useradd -ms /bin/bash op
+
+# Base behaviour definition
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["sleep", "infinity"]
+
+# ---------------------------------------------------------------------------
+# Nodes
+# ---------------------------------------------------------------------------
+FROM base AS router
+# Specific router configuration files and users if any
+
+FROM base AS jump
+# Specific jump configuration files and users if any
+
+FROM base AS work
+# Specific work configuration files and users if any
+
+FROM base AS broker
+# Specific broker configuration files and users if any
+# You can remove and use a different image as broker, e.g. nginx or traefik, but then you will need to adapt the compose.yaml file accordingly.
+
+FROM base AS auth
+# Specific auth service configurations
+# Copy the service executable files themselves
+# Update entrypoint and command, if needed, to run the service instead of the default sleep infinity.
+
+FROM base AS data
+# Specific data service configurations
+# Copy the service executable files themselves
+# Update entrypoint and command, if needed, to run the service instead of the default sleep infinity.

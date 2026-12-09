@@ -1,0 +1,6 @@
+.env
+keys/*
+!keys/.gitkeep
+secrets/*
+!secrets/.gitkeep
+*~

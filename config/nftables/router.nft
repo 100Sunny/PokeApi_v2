@@ -1,0 +1,41 @@
+#!/usr/sbin/nft -f
+# router: forwards between the lab networks and the uplink.
+# Rules match on addresses, not interface names, so they do not depend on
+# the order in which Docker attaches the networks.
+flush ruleset
+
+define GATEWAYS = { 10.0.1.1, 10.0.2.1, 10.0.3.1 }   # the host's side of each bridge
+define LAB    = 10.0.0.0/16
+define DMZ    = 10.0.1.0/24
+define JUMP   = 10.0.1.3
+define BROKER = 10.0.1.4
+define AUTH   = 10.0.2.3
+define DATA   = 10.0.2.4
+define WORK   = 10.0.3.3
+
+table inet filter {
+    chain input {
+        type filter hook input priority filter; policy accept;
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}
+
+table ip nat {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+    }
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+
+        # Lab nodes going to the Internet
+        ip saddr $LAB ip daddr != $LAB masquerade
+    }
+}

@@ -1,0 +1,15 @@
+Add whatever files that you need to provide to the running images
+using a "volume".
+
+Files within this directory would be used as volumes from the compose.yaml file.
+
+Use `nftables/router.nft` and the corresponding
+
+```
+volumes:
+    - ./config/nftables/router.nft:/etc/nftables.conf:ro
+```
+
+as an example of usage.
+
+Use subdirectories on your own choice.
