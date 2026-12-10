@@ -55,65 +55,70 @@ services:
     environment:
       DEFAULT_GW: 10.0.1.2
     volumes:
-      - ./keys/jump.pub:/run/keys/jump:ro   # dev + op keys
+      - ./keys/jump_key.pub:/run/keys/jump:ro   # dev + op keys
       - *op-key
-      #   - ./config/nftables/jump.nft:/etc/nftables.conf:ro
+      - ./config/nftables/jump.nft:/etc/nftables.conf:ro
       #   - ./config/sshd/jump.conf:/etc/ssh/sshd_config.d/10-node.conf:ro
     networks:
       dmz: { ipv4_address: 10.0.1.3 }
 
-  # pokeapi-broker:
-  #   <<: *node
-  #   build: { <<: *build, target: broker }
-  #   image: pokeapi-lab/broker
-  #   container_name: pokeapi-broker
-  #   hostname: pokeapi-broker
-  #   environment:
-  #     DEFAULT_GW: 10.0.1.2
-  #     DOMAIN: ${DOMAIN:?set DOMAIN in .env}
-  #   extra_hosts:                        # container names do not resolve across networks
-  #     - "auth.${DOMAIN}:10.0.2.3"
-  #     - "data.${DOMAIN}:10.0.2.4"
-  #   secrets: [tls_cert, tls_key]
-  #   volumes:
-  #     - ./config/nftables/broker.nft:/etc/nftables.conf:ro
-  #     - *op-key
-  #   depends_on: [pokeapi-auth, pokeapi-data]
-  #   networks:
-  #     dmz: { ipv4_address: 10.0.1.4 }
+  pokeapi-broker:
+    <<: *node
+    build: { <<: *build, target: broker }
+    image: pokeapi-lab/broker
+    container_name: pokeapi-broker
+    hostname: pokeapi-broker
+    environment:
+      DEFAULT_GW: 10.0.1.2
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      AUTH_URL: https://auth.${DOMAIN}
+      DATA_URL: https://data.${DOMAIN}
+    extra_hosts:                        # container names do not resolve across networks
+      - "auth.${DOMAIN}:10.0.2.3"
+      - "data.${DOMAIN}:10.0.2.4"
+    secrets: [tls_cert, tls_key]
+    volumes:
+      - ./config/nftables/broker.nft:/etc/nftables.conf:ro
+      - *op-key
+    depends_on: [pokeapi-auth, pokeapi-data]
+    networks:
+      dmz: { ipv4_address: 10.0.1.4 }
 
   # -------------------------------------------------------------------------
   # internal-srv
   # -------------------------------------------------------------------------
-  # pokeapi-auth:
-  #   <<: *node
-  #   build: { <<: *build, target: auth }
-  #   image: pokeapi-lab/auth
-  #   container_name: pokeapi-auth
-  #   hostname: pokeapi-auth
-  #   environment:
-  #     DEFAULT_GW: 10.0.2.2
-  #   secrets: [tls_cert, tls_key]
-  #   volumes:
-  #     - ./config/nftables/auth.nft:/etc/nftables.conf:ro
-  #     - *op-key
-  #   networks:
-  #     internal-srv: { ipv4_address: 10.0.2.3 }
+  pokeapi-auth:
+    <<: *node
+    build: { <<: *build, target: auth }
+    image: pokeapi-lab/auth
+    container_name: pokeapi-auth
+    hostname: pokeapi-auth
+    environment:
+      DEFAULT_GW: 10.0.2.2
+    secrets: [tls_cert, tls_key]
+    volumes:
+      - ./config/nftables/auth.nft:/etc/nftables.conf:ro
+      - *op-key
+    networks:
+      internal-srv: { ipv4_address: 10.0.2.3 }
 
-  # pokeapi-data:
-  #   <<: *node
-  #   build: { <<: *build, target: data }
-  #   image: pokeapi-lab/data
-  #   container_name: pokeapi-data
-  #   hostname: pokeapi-data
-  #   environment:
-  #     DEFAULT_GW: 10.0.2.2
-  #   secrets: [tls_cert, tls_key]
-  #   volumes:
-  #     - ./config/nftables/data.nft:/etc/nftables.conf:ro
-  #     - *op-key
-  #   networks:
-  #     internal-srv: { ipv4_address: 10.0.2.4 }
+  pokeapi-data:
+    <<: *node
+    build: { <<: *build, target: data }
+    image: pokeapi-lab/data
+    container_name: pokeapi-data
+    hostname: pokeapi-data
+    environment:
+      DEFAULT_GW: 10.0.2.2
+      AUTH_URL: https://auth.${DOMAIN}
+    secrets: [tls_cert, tls_key]
+    volumes:
+      - ./config/nftables/data.nft:/etc/nftables.conf:ro
+      - *op-key
+    networks:
+      internal-srv: { ipv4_address: 10.0.2.4 }
+    extra_hosts:
+      - "auth.${DOMAIN}:10.0.2.3"
 
   # -------------------------------------------------------------------------
   # internal-dev
@@ -160,6 +165,6 @@ networks:
     ipam: { config: [{ subnet: 10.0.3.0/24, gateway: 10.0.3.1 }] }
 
 # Wildcard certificate for *.${DOMAIN}; never commit these files.
-# secrets:
-#   tls_cert: { file: ./secrets/fullchain.pem }
-#   tls_key:  { file: ./secrets/privkey.pem }
+secrets:
+  tls_cert: { file: ./secrets/fullchain.pem }
+  tls_key:  { file: ./secrets/privkey.pem }

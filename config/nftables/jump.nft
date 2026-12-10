@@ -1,0 +1,17 @@
+#!/usr/sbin/nft -f
+flush ruleset
+define GATEWAYS = { 10.0.1.1, 10.0.2.1, 10.0.3.1 }
+
+table inet filter {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state established,related accept
+        ip saddr $GATEWAYS drop
+        meta l4proto icmp accept
+        # SSH desde el exterior (vía router) o desde work (op)
+        tcp dport 22 accept
+    }
+    chain forward { type filter hook forward priority filter; policy drop; }
+    chain output  { type filter hook output priority filter; policy accept; }
+}

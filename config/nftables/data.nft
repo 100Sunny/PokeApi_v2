@@ -1,0 +1,20 @@
+#!/usr/sbin/nft -f
+flush ruleset
+define GATEWAYS = { 10.0.1.1, 10.0.2.1, 10.0.3.1 }
+define BROKER   = 10.0.1.4
+define WORK     = 10.0.3.3
+
+table inet filter {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state established,related accept
+        ip saddr $GATEWAYS drop
+        meta l4proto icmp accept
+        # HTTPS solo desde broker; SSH solo desde work
+        ip saddr $BROKER tcp dport 443 accept
+        ip saddr $WORK tcp dport 22 accept
+    }
+    chain forward { type filter hook forward priority filter; policy drop; }
+    chain output  { type filter hook output priority filter; policy accept; }
+}

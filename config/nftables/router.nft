@@ -1,25 +1,47 @@
 #!/usr/sbin/nft -f
-# router: forwards between the lab networks and the uplink.
-# Rules match on addresses, not interface names, so they do not depend on
-# the order in which Docker attaches the networks.
 flush ruleset
 
-define GATEWAYS = { 10.0.1.1, 10.0.2.1, 10.0.3.1 }   # the host's side of each bridge
-define LAB    = 10.0.0.0/16
-define DMZ    = 10.0.1.0/24
-define JUMP   = 10.0.1.3
-define BROKER = 10.0.1.4
-define AUTH   = 10.0.2.3
-define DATA   = 10.0.2.4
-define WORK   = 10.0.3.3
+define GATEWAYS = { 10.0.1.1, 10.0.2.1, 10.0.3.1 }
+define LAB      = 10.0.0.0/16
+define JUMP     = 10.0.1.3
+define BROKER   = 10.0.1.4
+define AUTH     = 10.0.2.3
+define DATA     = 10.0.2.4
+define WORK     = 10.0.3.3
 
 table inet filter {
     chain input {
-        type filter hook input priority filter; policy accept;
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state established,related accept
+        #desde el host solo se puede haceder a la red interna a traves del router
+        ip saddr $GATEWAYS drop
+        #hace ICMP en todas direcciones
+        meta l4proto icmp accept
+        # Permitir SSH al router solo desde work (usuario op)
+        ip saddr $WORK tcp dport 22 accept
     }
 
     chain forward {
-        type filter hook forward priority filter; policy accept;
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        ip saddr $GATEWAYS drop
+        meta l4proto icmp accept
+
+        # Tráfico entrante desde el exterior (DNAT) hacia jump:22 y broker:443
+        ip daddr $JUMP tcp dport 22 accept
+        ip daddr $BROKER tcp dport 443 accept
+
+        # Microservicios: broker redirije peticiones auth y data (HTTPS)
+        ip saddr $BROKER ip daddr { $AUTH, $DATA } tcp dport 443 accept
+
+        # SSH del personal: jump -> work, y work -> todos los nodos (para op)
+        ip saddr $JUMP ip daddr $WORK tcp dport 22 accept
+        ip saddr $WORK ip daddr { $JUMP, $BROKER, $AUTH, $DATA } tcp dport 22 accept
+
+        # Salida a Internet para apt/Debian (HTTP, HTTPS, DNS)
+        ip saddr $LAB ip daddr != $LAB tcp dport { 80, 443 } accept
+        ip saddr $LAB ip daddr != $LAB udp dport 53 accept
     }
 
     chain output {
@@ -30,12 +52,14 @@ table inet filter {
 table ip nat {
     chain prerouting {
         type nat hook prerouting priority dstnat; policy accept;
+        # Redirigir puertos publicados en el router hacia la DMZ
+        tcp dport 22 dnat to $JUMP:22
+        tcp dport 443 dnat to $BROKER:443
     }
 
     chain postrouting {
+        #masquerade cambia la ip de origen por la ip publica al salir y viceversa
         type nat hook postrouting priority srcnat; policy accept;
-
-        # Lab nodes going to the Internet
         ip saddr $LAB ip daddr != $LAB masquerade
     }
 }
