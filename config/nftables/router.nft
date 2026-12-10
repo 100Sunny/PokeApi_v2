@@ -9,6 +9,7 @@ define AUTH     = 10.0.2.3
 define DATA     = 10.0.2.4
 define WORK     = 10.0.3.3
 
+
 table inet filter {
     chain input {
         type filter hook input priority filter; policy drop;
@@ -61,5 +62,6 @@ table ip nat {
         #masquerade cambia la ip de origen por la ip publica al salir y viceversa
         type nat hook postrouting priority srcnat; policy accept;
         ip saddr $LAB ip daddr != $LAB masquerade
+        ip saddr 172.18.0.0/16 masquerade
     }
 }

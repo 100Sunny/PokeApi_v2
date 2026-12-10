@@ -14,9 +14,9 @@ import (
 
 const (
 	MaxBodySize = 10 * 1024
-	Port        = ":8443"
-	CertFile    = "/certs/pokeapi-auth.crt"
-	KeyFile     = "/certs/pokeapi-auth.key"
+	Port        = ":443"
+	CertFile    = "/run/secrets/tls_cert"
+	KeyFile     = "/run/secrets/tls_key"
 )
 
 var (
