@@ -1,5 +1,6 @@
 .git
 .env
 keys
-secrets
+secrets/*.pem
+secrets/*.sh
 tests

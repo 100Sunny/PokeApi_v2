@@ -2,9 +2,11 @@ COMPOSE ?= docker compose
 
 .PHONY: build run stop clean keys run-tests
 
+# This target generates SSH keys for the users `op` and `dev`
 build: keys
 	$(COMPOSE) build
 
+# If keys exist, then build the images of Conteinerfile. Otherwise, generate keys first and then build the images.
 run: build
 	$(COMPOSE) up -d
 

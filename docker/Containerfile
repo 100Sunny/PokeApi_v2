@@ -1,14 +1,28 @@
 # syntax=docker/dockerfile:1
-# One Dockerfile, one stage per node. compose.yaml selects the stage with
-# `build.target`, so there is no separate `midebian` image to build first.
 
-# ---------------------------------------------------------------------------
-# base: everything common to all nodes
-# ---------------------------------------------------------------------------
-FROM debian AS base
+# 1. Etapa de compilación para los 3 microservicios Go
+#imagen temporal para compilar los binarios de Go
+FROM golang:bookworm AS go-builder 
+WORKDIR /src
+
+# Compilar pokeapi-auth
+COPY services/pokeapi-auth/ ./pokeapi-auth/
+RUN cd pokeapi-auth && go mod download && CGO_ENABLED=0 GOOS=linux go build -o /out/pokeapi-auth .
+
+# Compilar pokeapi-data
+COPY services/pokeapi-data/ ./pokeapi-data/
+RUN cd pokeapi-data && go mod download && CGO_ENABLED=0 GOOS=linux go build -o /out/pokeapi-data .
+
+# Compilar pokeapi-broker
+COPY services/pokeapi-broker/ ./pokeapi-broker/
+RUN cd pokeapi-broker && go mod download && CGO_ENABLED=0 GOOS=linux go build -o /out/pokeapi-broker .
+
+
+# 2. base: común a todos los nodos
+FROM debian:bookworm-slim AS base
 
 RUN apt-get update && \
-    apt-get install -y \
+    apt-get install -y --no-install-recommends \
         nftables \
         iproute2 \
         net-tools \
@@ -24,39 +38,52 @@ RUN apt-get update && \
         orphan-sysvinit-scripts \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
+# Instalar nuestra CA raíz para que curl y Go confíen en los certificados internos
+COPY secrets/ca.crt /usr/local/share/ca-certificates/pokeapi-ca.crt
+RUN update-ca-certificates 
 
-# ---------------------------------------------------------------------------
-# Copy common files like SSH configuration, sudoers, rsyslog config and create common users
+# Crear usuario op con sudo sin contraseña
+RUN useradd -ms /bin/bash op && \ 
+    #Poner NOPASSWD:ALL para que no pida contraseña al usar sudo
+    echo "op ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/op && \ 
+    chmod 0440 /etc/sudoers.d/op
+
+# Endurecimiento global de SSH (sin root, sin contraseñas, solo clave pública)
+RUN mkdir -p /var/run/sshd && \
+    sed -i 's/#PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && \
+    sed -i 's/#PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config && \
+    echo "PubkeyAuthentication yes" >> /etc/ssh/sshd_config
+
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 
-RUN useradd -ms /bin/bash op
-
-# Base behaviour definition
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["sleep", "infinity"]
 
-# ---------------------------------------------------------------------------
-# Nodes
-# ---------------------------------------------------------------------------
+
+# 3. Nodos de infraestructura y servicios
 FROM base AS router
-# Specific router configuration files and users if any
 
 FROM base AS jump
-# Specific jump configuration files and users if any
+RUN useradd -ms /bin/bash jump
 
 FROM base AS work
-# Specific work configuration files and users if any
+RUN useradd -ms /bin/bash dev
 
+#añadir el binario de pokeapi-broker al contenedor broker
 FROM base AS broker
-# Specific broker configuration files and users if any
-# You can remove and use a different image as broker, e.g. nginx or traefik, but then you will need to adapt the compose.yaml file accordingly.
+COPY --from=go-builder /out/pokeapi-broker /usr/local/bin/pokeapi-broker
+CMD ["/usr/local/bin/pokeapi-broker"]
 
+#añadir el binario de pokeapi-auth al contenedor auth
 FROM base AS auth
-# Specific auth service configurations
-# Copy the service executable files themselves
-# Update entrypoint and command, if needed, to run the service instead of the default sleep infinity.
+RUN mkdir -p /app/data
+WORKDIR /app
+COPY --from=go-builder /out/pokeapi-auth /usr/local/bin/pokeapi-auth
+CMD ["/usr/local/bin/pokeapi-auth"]
 
+#añadir el binario de pokeapi-data al contenedor data
 FROM base AS data
-# Specific data service configurations
-# Copy the service executable files themselves
-# Update entrypoint and command, if needed, to run the service instead of the default sleep infinity.
+RUN mkdir -p /app/data
+WORKDIR /app
+COPY --from=go-builder /out/pokeapi-data /usr/local/bin/pokeapi-data
+CMD ["/usr/local/bin/pokeapi-data"]
