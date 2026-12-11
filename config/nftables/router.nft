@@ -3,6 +3,7 @@ flush ruleset
 
 define GATEWAYS = { 10.0.1.1, 10.0.2.1, 10.0.3.1 }
 define LAB      = 10.0.0.0/16
+define DMZ      = 172.18.0.0/16
 define JUMP     = 10.0.1.3
 define BROKER   = 10.0.1.4
 define AUTH     = 10.0.2.3
@@ -62,6 +63,6 @@ table ip nat {
         #masquerade cambia la ip de origen por la ip publica al salir y viceversa
         type nat hook postrouting priority srcnat; policy accept;
         ip saddr $LAB ip daddr != $LAB masquerade
-        ip saddr 172.18.0.0/16 masquerade
+        ip saddr $DMZ masquerade
     }
 }

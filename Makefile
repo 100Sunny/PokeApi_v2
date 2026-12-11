@@ -28,5 +28,5 @@ keys/%_key:
 keys/jump_key.pub: keys/op_key.pub keys/dev_key.pub
 	cat $^ > $@
 
-# run-tests:
-# 	./tests/run_tests.sh
+run-tests:
+	./tests/run_tests.sh
